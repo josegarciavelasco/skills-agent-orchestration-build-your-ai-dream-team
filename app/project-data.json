@@ -1,0 +1,49 @@
+{
+  "projects": [
+    {
+      "name": "Docs Refresh",
+      "owner": "Mona Lisa",
+      "status": "On track",
+      "recentActivity": "Merged the new getting-started guide and fixed 12 broken links.",
+      "priority": "High",
+      "summary": "Rewrite the contributor docs so new folks can ship their first PR in a day.",
+      "lastUpdated": "2026-12-07"
+    },
+    {
+      "name": "CLI Onboarding",
+      "owner": "Ravi Patel",
+      "status": "At risk",
+      "recentActivity": "Login flow tests are flaky on Windows runners; investigating timeouts.",
+      "priority": "Medium",
+      "summary": "Guided first-run experience for the command-line tool.",
+      "lastUpdated": "2026-12-05"
+    },
+    {
+      "name": "Accessibility Audit",
+      "owner": "Jordan Kim",
+      "status": "Blocked",
+      "recentActivity": "Waiting on design sign-off for the new color tokens before fixing contrast issues.",
+      "priority": "High",
+      "summary": "Bring every public page up to WCAG 2.2 AA.",
+      "lastUpdated": "2026-12-03"
+    },
+    {
+      "name": "Release Automation",
+      "owner": "Alex Rivera",
+      "status": "Completed",
+      "recentActivity": "Shipped v2.4.0 with fully automated changelog and tagged releases.",
+      "priority": "Low",
+      "summary": "One-click releases with generated notes and signed artifacts.",
+      "lastUpdated": "2026-11-28"
+    },
+    {
+      "name": "Community Triage",
+      "owner": "Sam Okafor",
+      "status": "On track",
+      "recentActivity": "Labeled 40 new issues and added 8 good-first-issue picks for newcomers.",
+      "priority": "Medium",
+      "summary": "Keep the issue backlog healthy and welcoming for first-time contributors.",
+      "lastUpdated": "2026-12-06"
+    }
+  ]
+}

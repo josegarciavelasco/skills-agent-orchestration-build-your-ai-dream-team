@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Project Pulse: see active projects, owners, status, recent activity, and priority at a glance.">
+  <title>Project Pulse</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="dashboard">
+    <header class="dashboard-header">
+      <h1>Project Pulse</h1>
+      <p class="dashboard-subtitle">Which projects are active, who owns them, and where they need help.</p>
+    </header>
+
+    <section class="dashboard-summary" hidden>
+      <h2 class="visually-hidden">Status summary</h2>
+    </section>
+
+    <div class="dashboard-messages" aria-live="polite">
+      <p class="dashboard-message dashboard-message--loading">Loading projects…</p>
+    </div>
+
+    <ul class="project-grid" role="list" aria-label="Projects" aria-busy="true"></ul>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var DATA_URL = "project-data.json";
+      var NOT_PROVIDED = "Not provided";
+      var ALLOWED_STATUSES = ["On track", "At risk", "Blocked", "Completed"];
+      var ALLOWED_PRIORITIES = ["High", "Medium", "Low"];
+      var SERVER_COMMAND = "python3 -m http.server 5500";
+      // Message parts: plain strings become text nodes; { code: "..." } becomes a <code> element.
+      var SERVER_HINT = [
+        "Run the \"Run Project Pulse Dashboard\" launch configuration (or run ",
+        { code: SERVER_COMMAND },
+        " inside the app folder) and open http://localhost:5500/index.html."
+      ];
+
+      var summaryElement = document.querySelector(".dashboard-summary");
+      var messagesElement = document.querySelector(".dashboard-messages");
+      var gridElement = document.querySelector(".project-grid");
+
+      // Slug rule: trim, lowercase, replace runs of whitespace with "-".
+      function slugify(value) {
+        return String(value).trim().toLowerCase().replace(/\s+/g, "-");
+      }
+
+      // Returns the slug if the value is in the allowed list, otherwise "unknown".
+      function toAllowedSlug(value, allowedValues) {
+        if (typeof value !== "string") {
+          return "unknown";
+        }
+        var slug = slugify(value);
+        var allowedSlugs = allowedValues.map(slugify);
+        return allowedSlugs.indexOf(slug) !== -1 ? slug : "unknown";
+      }
+
+      function displayText(value) {
+        if (value === undefined || value === null) {
+          return NOT_PROVIDED;
+        }
+        var text = String(value).trim();
+        return text === "" ? NOT_PROVIDED : text;
+      }
+
+      // The .dashboard-messages wrapper is the single aria-live region, so the
+      // individual messages carry no role of their own.
+      function showMessage(kind, parts) {
+        messagesElement.textContent = "";
+        if (!kind) {
+          return;
+        }
+        var message = document.createElement("p");
+        message.className = "dashboard-message dashboard-message--" + kind;
+        [].concat(parts).forEach(function (part) {
+          if (part && typeof part === "object" && typeof part.code === "string") {
+            var code = document.createElement("code");
+            code.textContent = part.code;
+            message.appendChild(code);
+          } else {
+            message.appendChild(document.createTextNode(String(part)));
+          }
+        });
+        messagesElement.appendChild(message);
+      }
+
+      function finishLoading() {
+        gridElement.removeAttribute("aria-busy");
+      }
+
+      // Removes summary chips but keeps the visually hidden "Status summary" heading.
+      function clearSummaryChips() {
+        Array.prototype.slice.call(summaryElement.childNodes).forEach(function (node) {
+          if (node.nodeName !== "H2") {
+            summaryElement.removeChild(node);
+          }
+        });
+      }
+
+      function showError(parts) {
+        gridElement.textContent = "";
+        clearSummaryChips();
+        summaryElement.hidden = true;
+        showMessage("error", parts);
+        finishLoading();
+      }
+
+      function createStatusBadge(statusText, statusSlug) {
+        var badge = document.createElement("span");
+        badge.className = "status-badge status--" + statusSlug;
+        badge.textContent = statusText;
+        return badge;
+      }
+
+      function renderSummary(projects) {
+        clearSummaryChips();
+        var counts = {};
+        projects.forEach(function (project) {
+          var label = displayText(project && project.status);
+          counts[label] = (counts[label] || 0) + 1;
+        });
+
+        var orderedLabels = ALLOWED_STATUSES.filter(function (label) {
+          return counts[label];
+        });
+        Object.keys(counts).forEach(function (label) {
+          if (orderedLabels.indexOf(label) === -1) {
+            orderedLabels.push(label);
+          }
+        });
+
+        orderedLabels.forEach(function (label) {
+          var slug = toAllowedSlug(label, ALLOWED_STATUSES);
+          summaryElement.appendChild(createStatusBadge(counts[label] + " " + label, slug));
+          summaryElement.appendChild(document.createTextNode(" "));
+        });
+        summaryElement.hidden = orderedLabels.length === 0;
+      }
+
+      function createProjectCard(rawProject, index) {
+        var project = rawProject && typeof rawProject === "object" ? rawProject : {};
+        var titleId = "project-title-" + index;
+
+        var statusText = displayText(project.status);
+        var statusSlug = toAllowedSlug(project.status, ALLOWED_STATUSES);
+        var priorityText = displayText(project.priority);
+        var prioritySlug = toAllowedSlug(project.priority, ALLOWED_PRIORITIES);
+
+        var listItem = document.createElement("li");
+
+        var card = document.createElement("article");
+        card.className = "project-card";
+        card.setAttribute("aria-labelledby", titleId);
+        card.setAttribute("data-status", statusSlug);
+        card.setAttribute("data-priority", prioritySlug);
+
+        var title = document.createElement("h2");
+        title.className = "project-card__title";
+        title.id = titleId;
+        title.textContent = displayText(project.name);
+        card.appendChild(title);
+
+        var badges = document.createElement("p");
+        badges.className = "project-card__badges";
+        badges.appendChild(createStatusBadge(statusText, statusSlug));
+        badges.appendChild(document.createTextNode(" "));
+        var priorityBadge = document.createElement("span");
+        priorityBadge.className = "priority-badge priority--" + prioritySlug;
+        priorityBadge.textContent = "Priority: " + priorityText;
+        badges.appendChild(priorityBadge);
+        card.appendChild(badges);
+
+        var owner = document.createElement("p");
+        owner.className = "project-card__owner";
+        owner.textContent = "Owner: " + displayText(project.owner);
+        card.appendChild(owner);
+
+        if (project.summary !== undefined && displayText(project.summary) !== NOT_PROVIDED) {
+          var summary = document.createElement("p");
+          summary.className = "project-card__summary";
+          summary.textContent = displayText(project.summary);
+          card.appendChild(summary);
+        }
+
+        var activity = document.createElement("p");
+        activity.className = "project-card__activity";
+        var activityLabel = document.createElement("strong");
+        activityLabel.className = "project-card__label";
+        activityLabel.textContent = "Recent activity";
+        activity.appendChild(activityLabel);
+        // The label is display:block in styles.css; the space keeps it readable unstyled too.
+        activity.appendChild(document.createTextNode(" " + displayText(project.recentActivity)));
+        card.appendChild(activity);
+
+        if (project.lastUpdated !== undefined && displayText(project.lastUpdated) !== NOT_PROVIDED) {
+          var updated = document.createElement("p");
+          updated.className = "project-card__updated";
+          updated.appendChild(document.createTextNode("Last updated: "));
+          var time = document.createElement("time");
+          time.setAttribute("datetime", String(project.lastUpdated).trim());
+          time.textContent = displayText(project.lastUpdated);
+          updated.appendChild(time);
+          card.appendChild(updated);
+        }
+
+        listItem.appendChild(card);
+        return listItem;
+      }
+
+      function renderProjects(projects) {
+        gridElement.textContent = "";
+
+        if (projects.length === 0) {
+          clearSummaryChips();
+          summaryElement.hidden = true;
+          showMessage("empty", "No projects to show yet.");
+          finishLoading();
+          return;
+        }
+
+        renderSummary(projects);
+        projects.forEach(function (project, index) {
+          gridElement.appendChild(createProjectCard(project, index));
+        });
+        showMessage(null);
+        finishLoading();
+      }
+
+      function loadProjects() {
+        if (window.location.protocol === "file:") {
+          showError(["Project data can't load when this page is opened as a file. "].concat(SERVER_HINT));
+          return;
+        }
+
+        fetch(DATA_URL)
+          .then(function (response) {
+            if (!response.ok) {
+              throw new Error(
+                "Could not load " + DATA_URL + " (HTTP " + response.status +
+                (response.statusText ? " " + response.statusText : "") + ")."
+              );
+            }
+            return response.text().then(function (body) {
+              try {
+                return JSON.parse(body);
+              } catch (parseError) {
+                throw new Error(DATA_URL + " is not valid JSON: " + parseError.message);
+              }
+            });
+          })
+          .then(function (data) {
+            if (!data || typeof data !== "object" || !Array.isArray(data.projects)) {
+              throw new Error(
+                "The data in " + DATA_URL + " has the wrong shape: expected a top-level \"projects\" array."
+              );
+            }
+            renderProjects(data.projects);
+          })
+          .catch(function (error) {
+            var detail = error && error.message ? [error.message] : [String(error)];
+            if (error instanceof TypeError) {
+              detail = ["Could not reach " + DATA_URL + ". "].concat(SERVER_HINT);
+            }
+            showError(detail);
+          });
+      }
+
+      loadProjects();
+    })();
+  </script>
+</body>
+</html>
